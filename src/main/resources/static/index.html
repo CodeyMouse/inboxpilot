@@ -55,7 +55,8 @@
                 }
                 add(card, "button", "Done").onclick = async () => {
                     const url = "/api/tasks/" + encodeURIComponent(t.emailId) + "/done";
-                    const response = await fetch(url, { method: "POST" });
+                    const csrf = await getJson("/api/csrf");
+                    const response = await fetch(url, { method: "POST", headers: { [csrf.header]: csrf.token } });
                     if (response.ok) loadTasks();
                     else alert("Could not update the task.");
                 };

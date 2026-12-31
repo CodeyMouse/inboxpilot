@@ -21,6 +21,11 @@ public class GmailEmailSource implements EmailSource {
 
     private final EmailCleaner cleaner = new EmailCleaner();
     private Gmail gmail;
+    private final String accessToken;
+
+    public GmailEmailSource(String accessToken) {
+        this.accessToken = accessToken;
+    }
 
     @Override
     public List<Email> fetchEmails() throws IOException {
@@ -77,25 +82,9 @@ public class GmailEmailSource implements EmailSource {
         return replies;
     }
 
-    private Gmail connect() throws IOException {
-        NetHttpTransport transport = new NetHttpTransport();
-        GsonFactory json = GsonFactory.getDefaultInstance();
-
-        GoogleClientSecrets secrets;
-        try (Reader reader = new FileReader("credentials.json")) {
-            secrets = GoogleClientSecrets.load(json, reader);
-        }
-
-        GoogleAuthorizationCodeFlow flow = new GoogleAuthorizationCodeFlow.Builder(
-                transport, json, secrets, List.of(GmailScopes.GMAIL_READONLY))
-                .setDataStoreFactory(new FileDataStoreFactory(new File("tokens")))
-                .setAccessType("offline")
-                .build();
-
-        var receiver = new LocalServerReceiver.Builder().setPort(8888).build();
-        var credential = new AuthorizationCodeInstalledApp(flow, receiver).authorize("user");
-
-        return new Gmail.Builder(transport, json, credential)
+    private Gmail connect() {
+        return new Gmail.Builder(new NetHttpTransport(), GsonFactory.getDefaultInstance(),
+                request -> request.getHeaders().setAuthorization("Bearer " + accessToken))
                 .setApplicationName("InboxPilot")
                 .build();
     }

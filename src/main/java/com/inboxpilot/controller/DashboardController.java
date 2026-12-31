@@ -8,6 +8,10 @@ import com.inboxpilot.model.Email;
 import com.inboxpilot.model.Task;
 import com.inboxpilot.repository.TaskRepository;
 import com.inboxpilot.service.Pipeline;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.annotation.RegisteredOAuth2AuthorizedClient;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,7 +31,6 @@ public class DashboardController {
                             String priority, int score, LocalDateTime deadline,
                             List<String> reasons) {}
 
-    private final EmailSource source = new GmailEmailSource();
     private final TaskRepository repository;
 
     public DashboardController() throws SQLException {
@@ -35,7 +38,12 @@ public class DashboardController {
     }
 
     @GetMapping("/api/emails")
-    public List<EmailView> emails() throws IOException, SQLException {
+    public List<EmailView> emails(
+            @AuthenticationPrincipal OidcUser user,
+            @RegisteredOAuth2AuthorizedClient("google") OAuth2AuthorizedClient client)
+            throws IOException, SQLException {
+        EmailSource source = new GmailEmailSource(client.getAccessToken().getTokenValue());
+
         Pipeline pipeline = new Pipeline(List.of(
                 new SummaryAgent(),
                 new TaskAgent(),
@@ -48,7 +56,7 @@ public class DashboardController {
         for (Email email : source.fetchEmails()) {
             Analysis a = pipeline.run(email);
             if (a.isActionRequired()) {
-                repository.save(new Task(email.getId(), email.getSubject(), a.getDeadline()));
+                repository.save(user.getSubject(), new Task(email.getId(), email.getSubject(), a.getDeadline()));
             }
             views.add(new EmailView(email.getSubject(), email.getSender(),
                     a.getSummary(), a.getPriority(), a.getScore(),
