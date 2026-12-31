@@ -1,4 +1,6 @@
 out/
+lib/
+*.db
 target/
 *.class
 .vscode/
