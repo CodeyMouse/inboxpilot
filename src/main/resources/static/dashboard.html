@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>InboxPilot</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f5f7; color: #222;
+               max-width: 700px; margin: 30px auto; padding: 0 16px; }
+        .card { background: white; padding: 16px; margin-bottom: 12px;
+                border-radius: 8px; border-left: 6px solid #999; }
+        .HIGH { border-color: #d93025; }
+        .MEDIUM { border-color: #f29900; }
+        .LOW { border-color: #188038; }
+        h3 { margin: 0 0 8px; }
+        p { margin: 4px 0; }
+        button { cursor: pointer; margin-top: 8px; padding: 6px 14px; }
+    </style>
+</head>
+<body>
+    <h1>InboxPilot</h1>
+    <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" id="csrfField">
+        <button>Sign out</button>
+    </form>
+    <h2>Pending tasks</h2>
+    <div id="tasks">Loading...</div>
+    <h2>Emails</h2>
+    <div id="emails">Loading...</div>
+
+    <script>
+        const taskList = document.getElementById("tasks");
+        const emailList = document.getElementById("emails");
+
+        function add(parent, tag, text) {
+            const element = document.createElement(tag);
+            element.textContent = text;
+            parent.appendChild(element);
+            return element;
+        }
+
+        async function getJson(url) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error("Server error");
+            return response.json();
+        }
+
+        async function loadTasks() {
+            const tasks = (await getJson("/api/tasks")).filter(t => !t.done);
+            tasks.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+
+            taskList.textContent = tasks.length ? "" : "No pending tasks.";
+            for (const t of tasks) {
+                const card = add(taskList, "div", "");
+                card.className = "card " + (t.overdue ? "HIGH" : "");
+                add(card, "h3", t.title);
+                if (t.deadline) {
+                    add(card, "p", (t.overdue ? "Overdue: " : "Due: ") + t.deadline.slice(0, 10));
+                }
+                add(card, "button", "Done").onclick = async () => {
+                    const url = "/api/tasks/" + encodeURIComponent(t.emailId) + "/done";
+                    const csrf = await getJson("/api/csrf");
+                    const response = await fetch(url, { method: "POST", headers: { [csrf.header]: csrf.token } });
+                    if (response.ok) loadTasks();
+                    else alert("Could not update the task.");
+                };
+            }
+        }
+
+        async function loadEmails() {
+            const emails = await getJson("/api/emails");
+            emailList.textContent = emails.length ? "" : "No emails.";
+            for (const e of emails) {
+                const card = add(emailList, "div", "");
+                card.className = "card " + e.priority;
+                add(card, "h3", e.subject);
+                add(card, "p", "From: " + e.sender);
+                add(card, "p", e.summary);
+                add(card, "p", "Priority: " + e.priority + " (" + e.score + ")");
+                if (e.deadline) add(card, "p", "Deadline: " + e.deadline.slice(0, 10));
+                if (e.reasons.length) add(card, "p", "Why: " + e.reasons.join(", "));
+            }
+        }
+
+        // Emails first, because loading them also saves new tasks
+        loadEmails()
+            .catch(() => emailList.textContent = "Could not load emails.")
+            .then(loadTasks)
+            .catch(() => taskList.textContent = "Could not load tasks.");
+
+        getJson("/api/csrf").then(c => document.getElementById("csrfField").value = c.token);
+    </script>
+</body>
+</html>
