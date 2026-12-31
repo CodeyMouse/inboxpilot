@@ -14,14 +14,19 @@
         .LOW { border-color: #188038; }
         h3 { margin: 0 0 8px; }
         p { margin: 4px 0; }
+        button { cursor: pointer; margin-top: 8px; padding: 6px 14px; }
     </style>
 </head>
 <body>
     <h1>InboxPilot</h1>
-    <div id="list">Loading...</div>
+    <h2>Pending tasks</h2>
+    <div id="tasks">Loading...</div>
+    <h2>Emails</h2>
+    <div id="emails">Loading...</div>
 
     <script>
-        const list = document.getElementById("list");
+        const taskList = document.getElementById("tasks");
+        const emailList = document.getElementById("emails");
 
         function add(parent, tag, text) {
             const element = document.createElement(tag);
@@ -30,29 +35,53 @@
             return element;
         }
 
-        fetch("/api/emails")
-            .then(response => {
-                if (!response.ok) throw new Error("Server error");
-                return response.json();
-            })
-            .then(emails => {
-                list.textContent = "";
-                for (const e of emails) {
-                    const card = add(list, "div", "");
-                    card.className = "card " + e.priority;
-                    add(card, "h3", e.subject);
-                    add(card, "p", "From: " + e.sender);
-                    add(card, "p", e.summary);
-                    add(card, "p", "Priority: " + e.priority + " (" + e.score + ")");
-                    if (e.deadline) {
-                        add(card, "p", "Deadline: " + e.deadline.slice(0, 10));
-                    }
-                    if (e.reasons.length > 0) {
-                        add(card, "p", "Why: " + e.reasons.join(", "));
-                    }
+        async function getJson(url) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error("Server error");
+            return response.json();
+        }
+
+        async function loadTasks() {
+            const tasks = (await getJson("/api/tasks")).filter(t => !t.done);
+            tasks.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+
+            taskList.textContent = tasks.length ? "" : "No pending tasks.";
+            for (const t of tasks) {
+                const card = add(taskList, "div", "");
+                card.className = "card " + (t.overdue ? "HIGH" : "");
+                add(card, "h3", t.title);
+                if (t.deadline) {
+                    add(card, "p", (t.overdue ? "Overdue: " : "Due: ") + t.deadline.slice(0, 10));
                 }
-            })
-            .catch(() => list.textContent = "Could not load emails.");
+                add(card, "button", "Done").onclick = async () => {
+                    const url = "/api/tasks/" + encodeURIComponent(t.emailId) + "/done";
+                    const response = await fetch(url, { method: "POST" });
+                    if (response.ok) loadTasks();
+                    else alert("Could not update the task.");
+                };
+            }
+        }
+
+        async function loadEmails() {
+            const emails = await getJson("/api/emails");
+            emailList.textContent = emails.length ? "" : "No emails.";
+            for (const e of emails) {
+                const card = add(emailList, "div", "");
+                card.className = "card " + e.priority;
+                add(card, "h3", e.subject);
+                add(card, "p", "From: " + e.sender);
+                add(card, "p", e.summary);
+                add(card, "p", "Priority: " + e.priority + " (" + e.score + ")");
+                if (e.deadline) add(card, "p", "Deadline: " + e.deadline.slice(0, 10));
+                if (e.reasons.length) add(card, "p", "Why: " + e.reasons.join(", "));
+            }
+        }
+
+        // Emails first, because loading them also saves new tasks
+        loadEmails()
+            .catch(() => emailList.textContent = "Could not load emails.")
+            .then(loadTasks)
+            .catch(() => taskList.textContent = "Could not load tasks.");
     </script>
 </body>
 </html>

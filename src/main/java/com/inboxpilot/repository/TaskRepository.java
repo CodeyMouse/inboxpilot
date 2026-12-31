@@ -47,4 +47,13 @@ public class TaskRepository {
         }
         return tasks;
     }
+
+    public void markDone(String emailId) throws SQLException {
+        try (Connection c = DriverManager.getConnection(URL);
+             PreparedStatement p = c.prepareStatement(
+                     "UPDATE tasks SET done = 1 WHERE email_id = ?")) {
+            p.setString(1, emailId);
+            p.executeUpdate();
+        }
+    }
 }
